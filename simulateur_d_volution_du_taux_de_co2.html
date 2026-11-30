@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulateur de Concentration de CO₂ - Qualité de l'Air Intérieur</title>
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js & Plugin Annotation via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+    <!-- Police Google Fonts Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- MathJax pour un rendu propre des formules mathématiques -->
+    <script>
+        window.MathJax = {
+            tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
+            svg: { fontCache: 'global' }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+        }
+        /* Personnalisation des curseurs */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: #2563eb;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+            transition: transform 0.1s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #cbd5e1;
+            border-radius: 999px;
+        }
+        details > summary {
+            list-style: none;
+        }
+        details > summary::-webkit-details-marker {
+            display: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- En-tête -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-20 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="p-2.5 bg-blue-600 text-white rounded-xl shadow-sm">
+                    <!-- Icône Air / CO2 SVG -->
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold text-slate-900 tracking-tight">Simulateur CO₂ — Qualité de l'Air Intérieur</h1>
+                    <p class="text-xs sm:text-sm text-slate-500">Modélisation dynamique en régime transitoire (Restaurant scolaire & ERP)</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button id="btn-reset" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    Réinitialiser (Scénario Cantine)
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Contenu Principal -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Cartes d'indicateurs clés (KPIs) -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- KPI 1 : Pic maximal -->
+            <div id="kpi-peak-card" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between transition-colors">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Pic maximal atteint</span>
+                    <span id="kpi-peak-badge" class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">Vigilance</span>
+                </div>
+                <div class="my-2">
+                    <span id="kpi-peak-val" class="text-3xl font-bold text-slate-900">--</span>
+                    <span class="text-sm font-medium text-slate-500">ppm</span>
+                </div>
+                <p id="kpi-peak-time" class="text-xs text-slate-500">Atteint à 13h30 (fin de service)</p>
+            </div>
+
+            <!-- KPI 2 : Concentration d'équilibre -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Équilibre théorique ($C_{eq}$)</span>
+                    <span class="p-1.5 bg-slate-100 text-slate-600 rounded-lg">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                        </svg>
+                    </span>
+                </div>
+                <div class="my-2">
+                    <span id="kpi-ceq-val" class="text-3xl font-bold text-slate-900">--</span>
+                    <span class="text-sm font-medium text-slate-500">ppm</span>
+                </div>
+                <p class="text-xs text-slate-500">Plafond si occupation infinie</p>
+            </div>
+
+            <!-- KPI 3 : Débit par occupant -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Débit par occupant</span>
+                    <span class="p-1.5 bg-blue-50 text-blue-600 rounded-lg">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                    </span>
+                </div>
+                <div class="my-2">
+                    <span id="kpi-qpers-val" class="text-3xl font-bold text-slate-900">--</span>
+                    <span class="text-sm font-medium text-slate-500">m³/h / pers.</span>
+                </div>
+                <p id="kpi-ach-val" class="text-xs text-slate-500">Soit -- vol/h de renouvellement</p>
+            </div>
+
+            <!-- KPI 4 : Conformité / Recommandation RSDT -->
+            <div id="kpi-reg-card" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Repère Réglementaire</span>
+                    <span id="kpi-reg-badge" class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-slate-100 text-slate-700">RSDT</span>
+                </div>
+                <div class="my-2">
+                    <span class="text-lg font-bold text-slate-900">18 à 25</span>
+                    <span class="text-sm font-medium text-slate-500">m³/h / enfant</span>
+                </div>
+                <p id="kpi-reg-advice" class="text-xs text-slate-600">Soit 1 260 à 1 750 m³/h conseillés pour 70 enfants.</p>
+            </div>
+        </section>
+
+        <!-- Grille principale : Paramètres (Gauche) + Visualisation & Tableau (Droite) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- COLONNE GAUCHE : Panneau de configuration (4 colonnes sur 12) -->
+            <aside class="lg:col-span-4 space-y-5">
+
+                <!-- Bloc 1 : Ventilation / Débit d'air neuf (Mis en avant) -->
+                <div class="bg-white rounded-2xl p-5 border-2 border-blue-100 shadow-sm space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
+                            Débit de renouvellement d'air
+                        </h2>
+                    </div>
+
+                    <!-- Préréglages rapides -->
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 mb-2">Scénarios types de ventilation :</label>
+                        <div class="grid grid-cols-1 gap-2">
+                            <button type="button" onclick="applyVentilationPreset(90)" class="text-left px-3 py-2 text-xs rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/50 transition flex justify-between items-center">
+                                <span class="font-medium text-slate-700">Sans VMC (Infiltrations seules)</span>
+                                <span class="font-semibold text-slate-500">~90 m³/h</span>
+                            </button>
+                            <button type="button" onclick="applyVentilationPreset(1260)" class="text-left px-3 py-2 text-xs rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/50 transition flex justify-between items-center">
+                                <span class="font-medium text-slate-700">VMC réglementaire (18 m³/h/enf.)</span>
+                                <span class="font-semibold text-blue-600">1 260 m³/h</span>
+                            </button>
+                            <button type="button" onclick="applyVentilationPreset(2500)" class="text-left px-3 py-2 text-xs rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/50 transition flex justify-between items-center">
+                                <span class="font-medium text-slate-700">Ventilation renforcée / Fenêtres</span>
+                                <span class="font-semibold text-emerald-600">2 500 m³/h</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Curseur principal Q (m3/h) -->
+                    <div class="pt-1">
+                        <div class="flex justify-between items-center mb-1.5">
+                            <label for="slider-q" class="text-xs font-semibold text-slate-700">Débit total d'air neuf ($Q$)</label>
+                            <span id="badge-q-display" class="text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md">1 000 m³/h</span>
+                        </div>
+                        <input id="slider-q" type="range" min="30" max="4000" step="10" value="1000" class="w-full">
+                        <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+                            <span>30 m³/h</span>
+                            <span>2 000 m³/h</span>
+                            <span>4 000 m³/h</span>
+                        </div>
+                    </div>
+
+                    <!-- Trois champs synchronisés : m3/h, m3/h/pers, vol/h -->
+                    <div class="grid grid-cols-3 gap-2 pt-1">
+                        <div>
+                            <label for="input-q-total" class="block text-[11px] font-medium text-slate-500 mb-1">Total (m³/h)</label>
+                            <input id="input-q-total" type="number" min="1" max="20000" step="10" value="1000"
+                                class="w-full px-2.5 py-1.5 text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label for="input-q-pers" class="block text-[11px] font-medium text-slate-500 mb-1">Par pers. (m³/h)</label>
+                            <input id="input-q-pers" type="number" min="0.1" max="300" step="0.5" value="14.3"
+                                class="w-full px-2.5 py-1.5 text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label for="input-q-ach" class="block text-[11px] font-medium text-slate-500 mb-1">Taux (vol/h)</label>
+                            <input id="input-q-ach" type="number" min="0.05" max="50" step="0.1" value="3.3"
+                                class="w-full px-2.5 py-1.5 text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bloc 2 : Caractéristiques de la pièce -->
+                <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+                    <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+                        Dimensions du local
+                    </h2>
+
+                    <!-- Sélecteur mode volume vs surface*hauteur -->
+                    <div class="flex rounded-lg bg-slate-100 p-1 text-xs font-medium">
+                        <button type="button" id="mode-dim-btn" class="flex-1 py-1.5 rounded-md bg-white text-slate-900 shadow-sm transition">Surface × Hauteur</button>
+                        <button type="button" id="mode-vol-btn" class="flex-1 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition">Volume direct (m³)</button>
+                    </div>
+
+                    <div id="dim-inputs" class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="input-surface" class="block text-xs font-medium text-slate-600 mb-1">Surface (m²)</label>
+                            <input id="input-surface" type="number" min="5" max="5000" step="5" value="100"
+                                class="w-full px-3 py-1.5 text-sm font-medium bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label for="input-height" class="block text-xs font-medium text-slate-600 mb-1">Hauteur (m)</label>
+                            <input id="input-height" type="number" min="1.5" max="15" step="0.1" value="3.0"
+                                class="w-full px-3 py-1.5 text-sm font-medium bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                    </div>
+
+                    <div id="vol-input-container" class="hidden">
+                        <label for="input-volume" class="block text-xs font-medium text-slate-600 mb-1">Volume total de la pièce ($V$ en m³)</label>
+                        <input id="input-volume" type="number" min="10" max="50000" step="10" value="300"
+                            class="w-full px-3 py-1.5 text-sm font-semibold bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+
+                    <div class="flex items-center justify-between text-xs bg-slate-50 px-3 py-2 rounded-lg border border-slate-200/70">
+                        <span class="text-slate-500">Volume d'air calculé ($V$) :</span>
+                        <span id="display-volume-summary" class="font-bold text-slate-800">300 m³</span>
+                    </div>
+                </div>
+
+                <!-- Bloc 3 : Occupation & Émission métabolique -->
+                <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+                    <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                        Occupation & Métabolisme
+                    </h2>
+
+                    <div>
+                        <div class="flex justify-between items-center mb-1">
+                            <label for="input-occupants" class="text-xs font-medium text-slate-600">Nombre d'occupants ($N$)</label>
+                            <span id="display-density" class="text-[11px] text-slate-400">1.43 m²/pers.</span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <input id="slider-occupants" type="range" min="1" max="200" step="1" value="70" class="flex-grow">
+                            <input id="input-occupants" type="number" min="1" max="1000" step="1" value="70"
+                                class="w-20 px-2.5 py-1.5 text-sm font-semibold text-center bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="select-profile" class="block text-xs font-medium text-slate-600 mb-1">Profil métabolique (émission CO₂)</label>
+                        <select id="select-profile" class="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="12" selected>Enfants 6-11 ans (repas / activité légère) : ~12 L/h</option>
+                            <option value="10">Enfants 6-11 ans (repos / classe assise) : ~10 L/h</option>
+                            <option value="18">Adolescents / Adultes (activité légère) : ~18 L/h</option>
+                            <option value="15">Adultes (repos / bureau calme) : ~15 L/h</option>
+                            <option value="custom">Valeur personnalisée (L/h par personne)</option>
+                        </select>
+                    </div>
+
+                    <div id="custom-emission-container" class="hidden">
+                        <label for="input-emission" class="block text-xs font-medium text-slate-600 mb-1">Émission unitaire ($g$ en L/h/pers.)</label>
+                        <input id="input-emission" type="number" min="1" max="100" step="0.5" value="12"
+                            class="w-full px-3 py-1.5 text-sm font-medium bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+
+                    <div class="flex items-center justify-between text-xs bg-amber-50/70 px-3 py-2 rounded-lg border border-amber-200/70">
+                        <span class="text-amber-900">Production totale CO₂ ($G$) :</span>
+                        <span id="display-total-g" class="font-bold text-amber-900">840 L/h (0,84 m³/h)</span>
+                    </div>
+                </div>
+
+                <!-- Bloc 4 : Horaires et Concentrations de base -->
+                <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+                    <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                        Horaires & Niveaux de référence
+                    </h2>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="input-time-start" class="block text-xs font-medium text-slate-600 mb-1">Arrivée occupants</label>
+                            <input id="input-time-start" type="time" value="11:30"
+                                class="w-full px-3 py-1.5 text-sm font-medium bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label for="input-time-end" class="block text-xs font-medium text-slate-600 mb-1">Départ occupants</label>
+                            <input id="input-time-end" type="time" value="13:30"
+                                class="w-full px-3 py-1.5 text-sm font-medium bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="input-c0" class="block text-xs font-medium text-slate-600 mb-1">Initial $C_0$ (ppm)</label>
+                            <input id="input-c0" type="number" min="350" max="5000" step="10" value="500"
+                                class="w-full px-3 py-1.5 text-sm font-medium bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label for="input-cext" class="block text-xs font-medium text-slate-600 mb-1">Air extérieur $C_{ext}$ (ppm)</label>
+                            <input id="input-cext" type="number" min="350" max="1000" step="10" value="420"
+                                class="w-full px-3 py-1.5 text-sm font-medium bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                    </div>
+                </div>
+
+            </aside>
+
+            <!-- COLONNE DROITE : Graphique, Formule & Tableau (8 colonnes sur 12) -->
+            <section class="lg:col-span-8 space-y-6">
+
+                <!-- Carte Graphique -->
+                <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-sm">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-900">Évolution temporelle de la concentration de CO₂</h2>
+                            <p class="text-xs text-slate-500">Modélisation par pas de 10 minutes (avant, pendant et après l'occupation)</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-3 text-xs">
+                            <span class="inline-flex items-center gap-1.5 text-slate-600">
+                                <span class="w-3 h-0.5 bg-amber-500 inline-block"></span> 800 ppm (Vigilance)
+                            </span>
+                            <span class="inline-flex items-center gap-1.5 text-slate-600">
+                                <span class="w-3 h-0.5 bg-orange-600 inline-block"></span> 1000 ppm (Limite ERP)
+                            </span>
+                            <span class="inline-flex items-center gap-1.5 text-slate-600">
+                                <span class="w-3 h-0.5 bg-red-600 inline-block"></span> 1500 ppm (Alerte)
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Conteneur Responsive du Canvas Chart.js -->
+                    <div class="relative w-full h-72 sm:h-96">
+                        <canvas id="co2Chart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Encart Pédagogique Repliable (Équation physique) -->
+                <details class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden group">
+                    <summary class="px-6 py-4 cursor-pointer flex items-center justify-between hover:bg-slate-50 transition select-none">
+                        <div class="flex items-center gap-3">
+                            <span class="p-2 bg-indigo-50 text-indigo-600 rounded-lg">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                                </svg>
+                            </span>
+                            <div>
+                                <h3 class="text-sm font-bold text-slate-900">Comprendre le modèle physique utilisé (Équation différentielle)</h3>
+                                <p class="text-xs text-slate-500">Cliquez pour afficher les formules du bilan massique en régime transitoire</p>
+                            </div>
+                        </div>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-slate-400 transform group-open:rotate-180 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </summary>
+                    <div class="px-6 pb-6 pt-2 border-t border-slate-100 text-sm text-slate-700 space-y-4 leading-relaxed">
+                        <p>
+                            En supposant un mélange homogène de l'air dans la pièce (modèle monozone parfaitement brassé), la variation de la quantité de $\text{CO}_2$ dans le volume $V$ résulte de l'équilibre entre l'apport métabolique des occupants et l'extraction par la ventilation :
+                        </p>
+                        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200/80 overflow-x-auto text-center">
+                            $$V \frac{dC(t)}{dt} = G \cdot 10^6 + Q \cdot C_{ext} - Q \cdot C(t)$$
+                        </div>
+                        <p>
+                            L'intégration de cette équation différentielle linéaire du premier ordre donne la concentration $C(t)$ (en ppm) à chaque instant $t$ (en heures) :
+                        </p>
+                        <div class="bg-blue-50/60 p-4 rounded-xl border border-blue-200/70 overflow-x-auto text-center">
+                            $$C(t) = C_{eq} + \left(C_{début} - C_{eq}\right) e^{-\left(\frac{Q}{V}\right)t} \quad \text{avec} \quad C_{eq} = C_{ext} + \frac{G}{Q} \times 10^6$$
+                        </div>
+                        <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-600 bg-slate-50 p-4 rounded-xl">
+                            <li><strong>$C(t)$</strong> : Concentration en $\text{CO}_2$ à l'instant $t$ (ppm)</li>
+                            <li><strong>$C_{eq}$</strong> : Concentration asymptotique d'équilibre (ppm)</li>
+                            <li><strong>$C_{ext}$</strong> : Concentration de l'air neuf extérieur (~420 ppm)</li>
+                            <li><strong>$V$</strong> : Volume d'air du local ($\text{m}^3$)</li>
+                            <li><strong>$Q$</strong> : Débit d'air neuf renouvelé ($\text{m}^3/\text{h}$)</li>
+                            <li><strong>$G$</strong> : Débit total de $\text{CO}_2$ émis ($N \times g$, en $\text{m}^3/\text{h}$)</li>
+                        </ul>
+                        <p class="text-xs text-slate-500 italic">
+                            Note : Avant l'arrivée et après le départ des occupants, $G = 0$, ce qui ramène exponentiellement la concentration vers $C_{ext}$ selon la constante de temps $\tau = V / Q$.
+                        </p>
+                    </div>
+                </details>
+
+                <!-- Tableau récapitulatif heure par heure / demi-heure -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-900">Relevé chronologique détaillé</h3>
+                            <p class="text-xs text-slate-500">Valeurs simulées toutes les 30 minutes et aux moments clés</p>
+                        </div>
+                        <button id="btn-export-csv" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition self-start sm:self-auto">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                            </svg>
+                            Exporter CSV
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                    <th class="py-3 px-4 sm:px-6">Heure</th>
+                                    <th class="py-3 px-4">Phase</th>
+                                    <th class="py-3 px-4">Occupants</th>
+                                    <th class="py-3 px-4">Taux CO₂</th>
+                                    <th class="py-3 px-4 sm:px-6">Qualité de l'air</th>
+                                </tr>
+                            </thead>
+                            <tbody id="summary-table-body" class="divide-y divide-slate-100 text-sm">
+                                <!-- Généré dynamiquement par JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </section>
+        </div>
+    </main>
+
+    <!-- Pied de page -->
+    <footer class="bg-white border-t border-slate-200 mt-12 py-6">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-slate-500">
+            <p>Outil d'aide à l'évaluation de la qualité de l'air intérieur (QAI) — Modèle monozone homogène.</p>
+            <p>Repères : HCSP (800 ppm) • Code du travail / RSDT (1 000 ppm).</p>
+        </div>
+    </footer>
+
+    <!-- Logique JavaScript -->
+    <script>
+        // État global de l'application (valeurs par défaut basées sur le scénario de la cantine)
+        const state = {
+            dimMode: 'dim', // 'dim' (surface*hauteur) ou 'vol' (volume direct)
+            surface: 100,
+            height: 3.0,
+            volume: 300,
+            occupants: 70,
+            emissionPerPerson: 12, // L/h par enfant (activité légère / repas)
+            qTotal: 1000, // m3/h
+            c0: 500, // ppm initial
+            cext: 420, // ppm extérieur
+            startTime: '11:30',
+            endTime: '13:30'
+        };
+
+        let co2Chart = null;
+        let lastSimulationSeries = [];
+
+        // Références DOM
+        const els = {
+            sliderQ: document.getElementById('slider-q'),
+            inputQTotal: document.getElementById('input-q-total'),
+            inputQPers: document.getElementById('input-q-pers'),
+            inputQAch: document.getElementById('input-q-ach'),
+            badgeQDisplay: document.getElementById('badge-q-display'),
+
+            modeDimBtn: document.getElementById('mode-dim-btn'),
+            modeVolBtn: document.getElementById('mode-vol-btn'),
+            dimInputs: document.getElementById('dim-inputs'),
+            volInputContainer: document.getElementById('vol-input-container'),
+            inputSurface: document.getElementById('input-surface'),
+            inputHeight: document.getElementById('input-height'),
+            inputVolume: document.getElementById('input-volume'),
+            displayVolumeSummary: document.getElementById('display-volume-summary'),
+
+            sliderOccupants: document.getElementById('slider-occupants'),
+            inputOccupants: document.getElementById('input-occupants'),
+            displayDensity: document.getElementById('display-density'),
+            selectProfile: document.getElementById('select-profile'),
+            customEmissionContainer: document.getElementById('custom-emission-container'),
+            inputEmission: document.getElementById('input-emission'),
+            displayTotalG: document.getElementById('display-total-g'),
+
+            inputTimeStart: document.getElementById('input-time-start'),
+            inputTimeEnd: document.getElementById('input-time-end'),
+            inputC0: document.getElementById('input-c0'),
+            inputCext: document.getElementById('input-cext'),
+
+            // KPIs
+            kpiPeakCard: document.getElementById('kpi-peak-card'),
+            kpiPeakBadge: document.getElementById('kpi-peak-badge'),
+            kpiPeakVal: document.getElementById('kpi-peak-val'),
+            kpiPeakTime: document.getElementById('kpi-peak-time'),
+            kpiCeqVal: document.getElementById('kpi-ceq-val'),
+            kpiQpersVal: document.getElementById('kpi-qpers-val'),
+            kpiAchVal: document.getElementById('kpi-ach-val'),
+            kpiRegAdvice: document.getElementById('kpi-reg-advice'),
+
+            tableBody: document.getElementById('summary-table-body'),
+            btnReset: document.getElementById('btn-reset'),
+            btnExportCsv: document.getElementById('btn-export-csv')
+        };
+
+        // Utilitaires de conversion horaire (HH:MM <-> minutes depuis minuit)
+        function timeToMinutes(timeStr) {
+            const [h, m] = timeStr.split(':').map(Number);
+            return h * 60 + m;
+        }
+
+        function minutesToTime(totalMinutes) {
+            // Gérer le passage après minuit si jamais
+            const mins = ((totalMinutes % 1440) + 1440) % 1440;
+            const h = Math.floor(mins / 60);
+            const m = Math.round(mins % 60);
+            return `${String(h).padStart(2, '0')}h${String(m).padStart(2, '0')}`;
+        }
+
+        // Formatage des nombres
+        function formatNumber(num, decimals = 0) {
+            return num.toLocaleString('fr-FR', {
+                minimumFractionDigits: decimals,
+                maximumFractionDigits: decimals
+            });
+        }
+
+        // Synchronisation des unités de débit (Total m3/h, Par pers m3/h, Taux vol/h)
+        function syncVentilationInputs(source) {
+            const V = Math.max(1, state.volume);
+            const N = Math.max(1, state.occupants);
+
+            if (source === 'total' || source === 'slider' || source === 'recalc') {
+                const q = Math.max(1, state.qTotal);
+                els.inputQTotal.value = Math.round(q);
+                els.sliderQ.value = Math.min(4000, Math.max(30, q));
+                els.inputQPers.value = (q / N).toFixed(1);
+                els.inputQAch.value = (q / V).toFixed(2);
+            } else if (source === 'pers') {
+                const qPers = Math.max(0.1, parseFloat(els.inputQPers.value) || 0);
+                state.qTotal = qPers * N;
+                els.inputQTotal.value = Math.round(state.qTotal);
+                els.sliderQ.value = Math.min(4000, Math.max(30, state.qTotal));
+                els.inputQAch.value = (state.qTotal / V).toFixed(2);
+            } else if (source === 'ach') {
+                const ach = Math.max(0.05, parseFloat(els.inputQAch.value) || 0);
+                state.qTotal = ach * V;
+                els.inputQTotal.value = Math.round(state.qTotal);
+                els.sliderQ.value = Math.min(4000, Math.max(30, state.qTotal));
+                els.inputQPers.value = (state.qTotal / N).toFixed(1);
+            }
+
+            els.badgeQDisplay.textContent = `${formatNumber(Math.round(state.qTotal))} m³/h`;
+        }
+
+        // Préréglages rapides de ventilation
+        window.applyVentilationPreset = function(qValue) {
+            state.qTotal = qValue;
+            syncVentilationInputs('total');
+            runSimulation();
+        };
+
+        // Calcul analytique exact sur un intervalle de temps dt (en heures)
+        function computeCO2Step(cStart, dtHours, Q, V, G_m3h, Cext) {
+            if (Q <= 0.0001) {
+                // Cas limite sans aucun renouvellement d'air : accumulation linéaire
+                return cStart + ((G_m3h * 1e6) / V) * dtHours;
+            }
+            const Ceq = Cext + (G_m3h / Q) * 1e6;
+            const ach = Q / V; // taux de renouvellement horaire (1/h)
+            return Ceq + (cStart - Ceq) * Math.exp(-ach * dtHours);
+        }
+
+        // Simulation complète
+        function runSimulation() {
+            const V = Math.max(1, state.volume);
+            const N = Math.max(1, state.occupants);
+            const Q = Math.max(1, state.qTotal);
+            const g_Lh = Math.max(0.1, state.emissionPerPerson);
+            const G_m3h = (N * g_Lh) / 1000; // Conversion L/h -> m3/h
+            const C0 = state.c0;
+            const Cext = state.cext;
+
+            let tStartMin = timeToMinutes(state.startTime);
+            let tEndMin = timeToMinutes(state.endTime);
+
+            // Sécurité si l'heure de fin est antérieure à l'heure de début
+            if (tEndMin <= tStartMin) {
+                tEndMin = tStartMin + 60;
+            }
+
+            // Plage de simulation : 30 min avant l'arrivée jusqu'à 60 min après le départ
+            // (Par défaut 11h30 -> 13h30 donne 11h00 -> 14h30)
+            const simStartMin = tStartMin - 30;
+            const simEndMin = tEndMin + 60;
+            const stepMin = 10; // Pas de 10 minutes pour une courbe fluide et précise
+
+            const series = [];
+            let currentC = C0;
+            let peakC = C0;
+            let peakTimeMin = simStartMin;
+
+            // Nous intégrons pas à pas en tenant compte des changements exacts de régime à tStartMin et tEndMin
+            for (let t = simStartMin; t <= simEndMin; t += stepMin) {
+                const isOccupied = (t > tStartMin && t <= tEndMin);
+                // Détermination de l'état à l'instant t pour l'affichage
+                let phaseLabel = 'Avant occupation';
+                let activeOccupants = 0;
+
+                if (t < tStartMin) {
+                    phaseLabel = 'Avant arrivée';
+                    activeOccupants = 0;
+                } else if (t === tStartMin) {
+                    phaseLabel = 'Arrivée occupants';
+                    activeOccupants = N;
+                } else if (t > tStartMin && t < tEndMin) {
+                    phaseLabel = 'Occupation en cours';
+                    activeOccupants = N;
+                } else if (t === tEndMin) {
+                    phaseLabel = 'Départ occupants';
+                    activeOccupants = 0;
+                } else {
+                    phaseLabel = 'Post-occupation';
+                    activeOccupants = 0;
+                }
+
+                series.push({
+                    timeMin: t,
+                    timeLabel: minutesToTime(t),
+                    co2: currentC,
+                    occupied: (t >= tStartMin && t < tEndMin),
+                    activeOccupants: activeOccupants,
+                    phase: phaseLabel
+                });
+
+                if (currentC > peakC) {
+                    peakC = currentC;
+                    peakTimeMin = t;
+                }
+
+                // Calcul de la concentration pour t + stepMin en découpant si un changement d'occupation survient dans l'intervalle
+                if (t < simEndMin) {
+                    const nextT = t + stepMin;
+                    let subStart = t;
+                    let cTemp = currentC;
+
+                    // Points de bascule éventuels dans [t, nextT]
+                    const breakpoints = [tStartMin, tEndMin].filter(bp => bp > t && bp < nextT).sort((a, b) => a - b);
+                    breakpoints.push(nextT);
+
+                    for (const bp of breakpoints) {
+                        const dtHours = (bp - subStart) / 60;
+                        const activeG = (subStart >= tStartMin && bp <= tEndMin) ? G_m3h : 0;
+                        cTemp = computeCO2Step(cTemp, dtHours, Q, V, activeG, Cext);
+                        subStart = bp;
+                    }
+                    currentC = cTemp;
+                }
+            }
+
+            lastSimulationSeries = series;
+
+            // Mise à jour des affichages secondaires
+            els.displayVolumeSummary.textContent = `${formatNumber(V, 1)} m³`;
+            els.displayDensity.textContent = `${(state.surface / N).toFixed(2)} m²/pers.`;
+            els.displayTotalG.textContent = `${formatNumber(N * g_Lh)} L/h (${G_m3h.toFixed(2)} m³/h)`;
+
+            // Mise à jour des KPIs
+            updateKPIs(peakC, peakTimeMin, Cext, G_m3h, Q, V, N);
+
+            // Mise à jour du graphique
+            updateChart(series, tStartMin, tEndMin);
+
+            // Mise à jour du tableau
+            updateTable(series, tStartMin, tEndMin);
+        }
+
+        // Mise à jour des cartes KPI
+        function updateKPIs(peakC, peakTimeMin, Cext, G_m3h, Q, V, N) {
+            const Ceq = Cext + (G_m3h / Q) * 1e6;
+            const qPers = Q / N;
+            const ach = Q / V;
+
+            els.kpiPeakVal.textContent = formatNumber(Math.round(peakC));
+            els.kpiPeakTime.textContent = `Atteint à ${minutesToTime(peakTimeMin)}`;
+
+            // Style dynamique selon le niveau du pic
+            if (peakC < 800) {
+                els.kpiPeakBadge.textContent = 'Excellent (< 800)';
+                els.kpiPeakBadge.className = 'px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800';
+                els.kpiPeakCard.className = 'bg-white rounded-2xl p-5 border border-emerald-200 shadow-sm flex flex-col justify-between transition-colors';
+            } else if (peakC <= 1000) {
+                els.kpiPeakBadge.textContent = 'Acceptable (800-1000)';
+                els.kpiPeakBadge.className = 'px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-800';
+                els.kpiPeakCard.className = 'bg-white rounded-2xl p-5 border border-amber-200 shadow-sm flex flex-col justify-between transition-colors';
+            } else if (peakC <= 1500) {
+                els.kpiPeakBadge.textContent = 'Confinement élevé (> 1000)';
+                els.kpiPeakBadge.className = 'px-2.5 py-0.5 text-xs font-semibold rounded-full bg-orange-100 text-orange-800';
+                els.kpiPeakCard.className = 'bg-white rounded-2xl p-5 border border-orange-300 shadow-sm flex flex-col justify-between transition-colors';
+            } else {
+                els.kpiPeakBadge.textContent = 'Alerte (> 1500 ppm)';
+                els.kpiPeakBadge.className = 'px-2.5 py-0.5 text-xs font-semibold rounded-full bg-red-100 text-red-800';
+                els.kpiPeakCard.className = 'bg-white rounded-2xl p-5 border border-red-300 shadow-sm flex flex-col justify-between transition-colors';
+            }
+
+            els.kpiCeqVal.textContent = formatNumber(Math.round(Ceq));
+            els.kpiQpersVal.textContent = qPers.toFixed(1);
+            els.kpiAchVal.textContent = `Soit ${ach.toFixed(2)} vol/h de renouvellement`;
+
+            const minReg = N * 18;
+            const maxReg = N * 25;
+            els.kpiRegAdvice.textContent = `Soit ${formatNumber(minReg)} à ${formatNumber(maxReg)} m³/h conseillés pour ${N} pers.`;
+        }
+
+        // Initialisation et mise à jour du graphique Chart.js
+        function updateChart(series, tStartMin, tEndMin) {
+            const ctx = document.getElementById('co2Chart').getContext('2d');
+            const labels = series.map(d => d.timeLabel);
+            const dataValues = series.map(d => Math.round(d.co2));
+
+            const startLabel = minutesToTime(tStartMin);
+            const endLabel = minutesToTime(tEndMin);
+
+            // Calcul d'un plafond Y cohérent pour toujours voir les seuils
+            const maxVal = Math.max(...dataValues, 1600);
+            const suggestedMaxY = Math.ceil(maxVal / 200) * 200;
+
+            if (co2Chart) {
+                co2Chart.data.labels = labels;
+                co2Chart.data.datasets[0].data = dataValues;
+                co2Chart.options.scales.y.suggestedMax = suggestedMaxY;
+                co2Chart.options.plugins.annotation.annotations.occupationBox.xMin = startLabel;
+                co2Chart.options.plugins.annotation.annotations.occupationBox.xMax = endLabel;
+                co2Chart.update();
+                return;
+            }
+
+            co2Chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Concentration CO₂ (ppm)',
+                        data: dataValues,
+                        borderColor: '#2563eb',
+                        backgroundColor: 'rgba(37, 99, 235, 0.12)',
+                        borderWidth: 3,
+                        pointRadius: 3,
+                        pointHoverRadius: 6,
+                        pointBackgroundColor: '#2563eb',
+                        fill: true,
+                        tension: 0.25
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(15, 23, 42, 0.92)',
+                            padding: 12,
+                            titleFont: { size: 13, weight: 'bold', family: 'Inter' },
+                            bodyFont: { size: 13, family: 'Inter' },
+                            callbacks: {
+                                label: function(context) {
+                                    const val = context.parsed.y;
+                                    let status = 'Bon';
+                                    if (val > 1500) status = 'Confinement critique';
+                                    else if (val > 1000) status = 'Dépassé (> 1000 ppm)';
+                                    else if (val > 800) status = 'Vigilance (> 800 ppm)';
+                                    return ` ${formatNumber(val)} ppm (${status})`;
+                                },
+                                afterLabel: function(context) {
+                                    const idx = context.dataIndex;
+                                    const pt = lastSimulationSeries[idx];
+                                    return pt ? ` Phase : ${pt.phase}` : '';
+                                }
+                            }
+                        },
+                        annotation: {
+                            annotations: {
+                                occupationBox: {
+                                    type: 'box',
+                                    xMin: startLabel,
+                                    xMax: endLabel,
+                                    backgroundColor: 'rgba(59, 130, 246, 0.06)',
+                                    borderColor: 'rgba(59, 130, 246, 0.25)',
+                                    borderWidth: 1,
+                                    borderDash: [4, 4],
+                                    label: {
+                                        display: true,
+                                        content: 'Période d\'occupation',
+                                        position: { x: 'center', y: 'start' },
+                                        color: '#1d4ed8',
+                                        font: { size: 11, weight: '600', family: 'Inter' },
+                                        padding: 4
+                                    }
+                                },
+                                line800: {
+                                    type: 'line',
+                                    yMin: 800,
+                                    yMax: 800,
+                                    borderColor: '#f59e0b',
+                                    borderWidth: 1.5,
+                                    borderDash: [6, 4],
+                                    label: {
+                                        display: true,
+                                        content: '800 ppm (HCSP)',
+                                        position: 'end',
+                                        backgroundColor: 'rgba(245, 158, 11, 0.85)',
+                                        color: '#fff',
+                                        font: { size: 10, weight: 'bold' },
+                                        padding: 3
+                                    }
+                                },
+                                line1000: {
+                                    type: 'line',
+                                    yMin: 1000,
+                                    yMax: 1000,
+                                    borderColor: '#ea580c',
+                                    borderWidth: 2,
+                                    borderDash: [6, 4],
+                                    label: {
+                                        display: true,
+                                        content: '1 000 ppm (Limite ERP)',
+                                        position: 'end',
+                                        backgroundColor: 'rgba(234, 88, 12, 0.9)',
+                                        color: '#fff',
+                                        font: { size: 10, weight: 'bold' },
+                                        padding: 3
+                                    }
+                                },
+                                line1500: {
+                                    type: 'line',
+                                    yMin: 1500,
+                                    yMax: 1500,
+                                    borderColor: '#dc2626',
+                                    borderWidth: 1.5,
+                                    borderDash: [4, 4],
+                                    label: {
+                                        display: true,
+                                        content: '1 500 ppm (Alerte)',
+                                        position: 'end',
+                                        backgroundColor: 'rgba(220, 38, 38, 0.85)',
+                                        color: '#fff',
+                                        font: { size: 10, weight: 'bold' },
+                                        padding: 3
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: {
+                                font: { size: 11, family: 'Inter' },
+                                color: '#64748b',
+                                maxRotation: 0,
+                                autoSkip: true,
+                                maxTicksLimit: 12
+                            }
+                        },
+                        y: {
+                            min: 350,
+                            suggestedMax: suggestedMaxY,
+                            grid: { color: '#f1f5f9' },
+                            ticks: {
+                                font: { size: 11, family: 'Inter' },
+                                color: '#64748b',
+                                callback: value => `${formatNumber(value)} ppm`
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Mise à jour du tableau récapitulatif (toutes les 30 min + heures de début/fin)
+        function updateTable(series, tStartMin, tEndMin) {
+            els.tableBody.innerHTML = '';
+
+            // Filtrer les points toutes les 30 minutes ou aux moments exacts de début/fin
+            const keyPoints = series.filter(pt =>
+                pt.timeMin % 30 === 0 || pt.timeMin === tStartMin || pt.timeMin === tEndMin
+            );
+
+            keyPoints.forEach(pt => {
+                const val = Math.round(pt.co2);
+                let badgeHtml = '';
+                if (val <= 800) {
+                    badgeHtml = `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>Bon</span>`;
+                } else if (val <= 1000) {
+                    badgeHtml = `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800"><span class="w-1.5 h-1.5 rounded-full bg-amber-600"></span>Moyen (Vigilance)</span>`;
+                } else if (val <= 1500) {
+                    badgeHtml = `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-orange-100 text-orange-800"><span class="w-1.5 h-1.5 rounded-full bg-orange-600"></span>Élevé (> 1000 ppm)</span>`;
+                } else {
+                    badgeHtml = `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800"><span class="w-1.5 h-1.5 rounded-full bg-red-600"></span>Très élevé (Alerte)</span>`;
+                }
+
+                const isKeyMoment = (pt.timeMin === tStartMin || pt.timeMin === tEndMin);
+                const rowClass = isKeyMoment ? 'bg-blue-50/40 font-medium' : 'hover:bg-slate-50';
+
+                const tr = document.createElement('tr');
+                tr.className = rowClass;
+                tr.innerHTML = `
+                    <td class="py-3 px-4 sm:px-6 font-semibold text-slate-900">${pt.timeLabel}</td>
+                    <td class="py-3 px-4 text-xs text-slate-600">${pt.phase}</td>
+                    <td class="py-3 px-4 text-slate-700">${pt.activeOccupants} pers.</td>
+                    <td class="py-3 px-4 font-bold text-slate-900">${formatNumber(val)} ppm</td>
+                    <td class="py-3 px-4 sm:px-6">${badgeHtml}</td>
+                `;
+                els.tableBody.appendChild(tr);
+            });
+        }
+
+        // Export CSV
+        function exportCSV() {
+            if (!lastSimulationSeries.length) return;
+            const headers = ['Heure', 'Phase', 'Occupants_presents', 'Concentration_CO2_ppm'];
+            const rows = lastSimulationSeries.map(pt => [
+                pt.timeLabel,
+                `"${pt.phase}"`,
+                pt.activeOccupants,
+                Math.round(pt.co2)
+            ]);
+            const csvContent = "data:text/csv;charset=utf-8,"
+                + [headers.join(';'), ...rows.map(e => e.join(';'))].join('\n');
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `simulation_co2_${state.occupants}pers_${Math.round(state.qTotal)}m3h.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // Écouteurs d'événements
+        function bindEvents() {
+            // Ventilation
+            els.sliderQ.addEventListener('input', (e) => {
+                state.qTotal = parseFloat(e.target.value);
+                syncVentilationInputs('slider');
+                runSimulation();
+            });
+            els.inputQTotal.addEventListener('input', (e) => {
+                state.qTotal = Math.max(1, parseFloat(e.target.value) || 1);
+                syncVentilationInputs('total');
+                runSimulation();
+            });
+            els.inputQPers.addEventListener('input', () => {
+                syncVentilationInputs('pers');
+                runSimulation();
+            });
+            els.inputQAch.addEventListener('input', () => {
+                syncVentilationInputs('ach');
+                runSimulation();
+            });
+
+            // Mode dimensions vs volume direct
+            els.modeDimBtn.addEventListener('click', () => {
+                state.dimMode = 'dim';
+                els.modeDimBtn.className = 'flex-1 py-1.5 rounded-md bg-white text-slate-900 shadow-sm transition';
+                els.modeVolBtn.className = 'flex-1 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition';
+                els.dimInputs.classList.remove('hidden');
+                els.volInputContainer.classList.add('hidden');
+                state.volume = state.surface * state.height;
+                syncVentilationInputs('recalc');
+                runSimulation();
+            });
+
+            els.modeVolBtn.addEventListener('click', () => {
+                state.dimMode = 'vol';
+                els.modeVolBtn.className = 'flex-1 py-1.5 rounded-md bg-white text-slate-900 shadow-sm transition';
+                els.modeDimBtn.className = 'flex-1 py-1.5 rounded-md text-slate-600 hover:text-slate-900 transition';
+                els.dimInputs.classList.add('hidden');
+                els.volInputContainer.classList.remove('hidden');
+                els.inputVolume.value = Math.round(state.volume);
+                syncVentilationInputs('recalc');
+                runSimulation();
+            });
+
+            els.inputSurface.addEventListener('input', (e) => {
+                state.surface = Math.max(1, parseFloat(e.target.value) || 1);
+                state.volume = state.surface * state.height;
+                syncVentilationInputs('recalc');
+                runSimulation();
+            });
+
+            els.inputHeight.addEventListener('input', (e) => {
+                state.height = Math.max(1, parseFloat(e.target.value) || 1);
+                state.volume = state.surface * state.height;
+                syncVentilationInputs('recalc');
+                runSimulation();
+            });
+
+            els.inputVolume.addEventListener('input', (e) => {
+                state.volume = Math.max(1, parseFloat(e.target.value) || 1);
+                syncVentilationInputs('recalc');
+                runSimulation();
+            });
+
+            // Occupants
+            els.sliderOccupants.addEventListener('input', (e) => {
+                state.occupants = parseInt(e.target.value, 10) || 1;
+                els.inputOccupants.value = state.occupants;
+                syncVentilationInputs('recalc');
+                runSimulation();
+            });
+
+            els.inputOccupants.addEventListener('input', (e) => {
+                state.occupants = Math.max(1, parseInt(e.target.value, 10) || 1);
+                els.sliderOccupants.value = Math.min(200, state.occupants);
+                syncVentilationInputs('recalc');
+                runSimulation();
+            });
+
+            // Profil métabolique
+            els.selectProfile.addEventListener('change', (e) => {
+                const val = e.target.value;
+                if (val === 'custom') {
+                    els.customEmissionContainer.classList.remove('hidden');
+                    state.emissionPerPerson = parseFloat(els.inputEmission.value) || 12;
+                } else {
+                    els.customEmissionContainer.classList.add('hidden');
+                    state.emissionPerPerson = parseFloat(val);
+                    els.inputEmission.value = state.emissionPerPerson;
+                }
+                runSimulation();
+            });
+
+            els.inputEmission.addEventListener('input', (e) => {
+                state.emissionPerPerson = Math.max(0.5, parseFloat(e.target.value) || 12);
+                runSimulation();
+            });
+
+            // Horaires et concentrations
+            els.inputTimeStart.addEventListener('change', (e) => {
+                if (e.target.value) {
+                    state.startTime = e.target.value;
+                    runSimulation();
+                }
+            });
+
+            els.inputTimeEnd.addEventListener('change', (e) => {
+                if (e.target.value) {
+                    state.endTime = e.target.value;
+                    runSimulation();
+                }
+            });
+
+            els.inputC0.addEventListener('input', (e) => {
+                state.c0 = Math.max(300, parseFloat(e.target.value) || 420);
+                runSimulation();
+            });
+
+            els.inputCext.addEventListener('input', (e) => {
+                state.cext = Math.max(300, parseFloat(e.target.value) || 420);
+                runSimulation();
+            });
+
+            // Bouton réinitialiser
+            els.btnReset.addEventListener('click', () => {
+                state.dimMode = 'dim';
+                state.surface = 100;
+                state.height = 3.0;
+                state.volume = 300;
+                state.occupants = 70;
+                state.emissionPerPerson = 12;
+                state.qTotal = 1000;
+                state.c0 = 500;
+                state.cext = 420;
+                state.startTime = '11:30';
+                state.endTime = '13:30';
+
+                els.modeDimBtn.click();
+                els.inputSurface.value = 100;
+                els.inputHeight.value = 3.0;
+                els.inputVolume.value = 300;
+                els.sliderOccupants.value = 70;
+                els.inputOccupants.value = 70;
+                els.selectProfile.value = '12';
+                els.customEmissionContainer.classList.add('hidden');
+                els.inputTimeStart.value = '11:30';
+                els.inputTimeEnd.value = '13:30';
+                els.inputC0.value = 500;
+                els.inputCext.value = 420;
+
+                syncVentilationInputs('total');
+                runSimulation();
+            });
+
+            // Export CSV
+            els.btnExportCsv.addEventListener('click', exportCSV);
+        }
+
+        // Lancement au chargement de la page
+        window.addEventListener('DOMContentLoaded', () => {
+            bindEvents();
+            syncVentilationInputs('total');
+            runSimulation();
+        });
+    </script>
+</body>
+</html>
